@@ -1,0 +1,7 @@
+name: Check
+on: [pull_request, merge_group]
+jobs:
+  slow-check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: sleep 25
