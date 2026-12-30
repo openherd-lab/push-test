@@ -5,34 +5,17 @@ on:
 permissions:
   contents: read
 jobs:
-  godot:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-latest, platform: linuxbsd, extra: 'use_llvm=yes linker=lld' }
-          - { os: ubuntu-latest, platform: linuxbsd, extra: 'dev_build=yes' }
-          - { os: macos-latest, platform: macos, extra: 'vulkan=no' }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 150
-    defaults: { run: { shell: bash } }
+  godot-picture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Get Godot 4.8
-        run: git clone -q --depth 1 -b 4.8-stable https://github.com/godotengine/godot src
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.13' }
-      - name: Linux parts
-        if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq build-essential pkg-config libx11-dev libxcursor-dev libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libpulse-dev libudev-dev libxi-dev libxrandr-dev libwayland-dev clang lld > /dev/null
-      - name: Time it
-        working-directory: src
+      - uses: actions/checkout@v4
+      - name: Take a picture with no screen and no graphics card
         run: |
-          pip install -q scons zstandard
-          B="scons platform=${{ matrix.platform }} target=editor lto=none tests=yes ${{ matrix.extra }} -j$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
-          echo "$B"
-          t=$(date +%s); $B > build.log 2>&1 || { tail -30 build.log; exit 1; }; echo "RESULT first build $(( $(date +%s)-t )) s"
-          du -sm . | awk '{print "RESULT build folder " $1 " MB"}'
-          echo "int timing_probe() { return 1; }" >> scene/3d/light_3d.cpp
-          t=$(date +%s); $B > build2.log 2>&1 || { tail -30 build2.log; exit 1; }; echo "RESULT rebuild after an engine change $(( $(date +%s)-t )) s"
-          ls bin; G=$(ls bin/godot* | grep -v -E '\.(lib|exp|pdb|ilk)$' | head -1)
-          t=$(date +%s); "$G" --headless --test 2>&1 | tail -4; echo "RESULT all engine tests $(( $(date +%s)-t )) s"
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-vulkan-drivers libxcursor1 libxinerama1 libxi6 libxrandr2 > /dev/null
+          t=$(date +%s); curl -fsSL -o g.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip; unzip -q g.zip; echo "RESULT ready-made Godot $(( $(date +%s)-t )) s, $(du -m g.zip | cut -f1) MB"
+          G=./Godot_v4.8-stable_linux.x86_64
+          t=$(date +%s); timeout 300 xvfb-run -a $G --path godot-picture --rendering-method forward_plus 2>&1 | grep -E 'RESULT|ERROR|Vulkan|OpenGL' | head -12; echo "RESULT picture $(( $(date +%s)-t )) s"
+          timeout 60 $G --headless --path godot-picture 2>&1 | grep -E 'RESULT|ERROR' | head -4; echo "RESULT that was without a pretend screen"
+      - uses: actions/upload-artifact@v4
+        with: { name: shot, path: godot-picture/shot.png }
