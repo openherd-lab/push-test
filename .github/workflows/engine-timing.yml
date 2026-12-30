@@ -1,0 +1,68 @@
+name: Engine timing
+on:
+  push:
+    branches: [engine-timing]
+permissions:
+  contents: read
+jobs:
+  bevy:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults: { run: { shell: bash } }
+    steps:
+      - name: Get Bevy 0.20.1
+        run: git clone -q --depth 1 -b v0.20.1 https://github.com/bevyengine/bevy src
+      - name: Linux parts
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq g++ pkg-config libx11-dev libasound2-dev libudev-dev libxkbcommon-x11-0 libwayland-dev libxkbcommon-dev mesa-vulkan-drivers > /dev/null
+      - name: Time it
+        working-directory: src
+        run: |
+          rustup toolchain install stable --profile minimal > /dev/null 2>&1; rustup default stable > /dev/null 2>&1
+          t=$(date +%s); cargo fetch -q; echo "RESULT download $(( $(date +%s)-t )) s"
+          t=$(date +%s); cargo build -q --example 3d_scene; echo "RESULT first build $(( $(date +%s)-t )) s"
+          du -sm target | awk '{print "RESULT build folder " $1 " MB"}'
+          echo "// timing" >> crates/bevy_light/src/lib.rs; echo "pub fn timing_probe() -> u32 { 1 }" >> crates/bevy_light/src/lib.rs
+          t=$(date +%s); cargo build -q --example 3d_scene; echo "RESULT rebuild after an engine change $(( $(date +%s)-t )) s"
+          echo "// game" >> examples/3d/3d_scene.rs
+          t=$(date +%s); cargo build -q --example 3d_scene; echo "RESULT rebuild after a game change $(( $(date +%s)-t )) s"
+      - name: Bevy's own light tests
+        working-directory: src
+        run: |
+          t=$(date +%s); cargo test -q -p bevy_light 2>&1 | grep -E 'test result' | head -3; echo "RESULT tests of one part $(( $(date +%s)-t )) s"
+  godot:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: linuxbsd }
+          - { os: windows-latest, platform: windows }
+          - { os: macos-latest, platform: macos }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    defaults: { run: { shell: bash } }
+    steps:
+      - name: Get Godot 4.8
+        run: git clone -q --depth 1 -b 4.8-stable https://github.com/godotengine/godot src
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - name: Linux parts
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq build-essential pkg-config libx11-dev libxcursor-dev libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libpulse-dev libudev-dev libxi-dev libxrandr-dev libwayland-dev > /dev/null
+      - name: Time it
+        working-directory: src
+        run: |
+          pip install -q scons
+          X=""; [ "${{ runner.os }}" = Windows ] && X="d3d12=no"; [ "${{ runner.os }}" = macOS ] && X="vulkan=no"
+          B="scons platform=${{ matrix.platform }} target=editor lto=none tests=yes $X -j$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
+          echo "$B"
+          t=$(date +%s); $B > build.log 2>&1 || { tail -30 build.log; exit 1; }; echo "RESULT first build $(( $(date +%s)-t )) s"
+          du -sm . | awk '{print "RESULT build folder " $1 " MB"}'
+          echo "int timing_probe() { return 1; }" >> scene/3d/light_3d.cpp
+          t=$(date +%s); $B > build2.log 2>&1 || { tail -30 build2.log; exit 1; }; echo "RESULT rebuild after an engine change $(( $(date +%s)-t )) s"
+          ls bin; G=$(ls bin/godot* | grep -v -E '\.(lib|exp|pdb|ilk)$' | head -1)
+          t=$(date +%s); "$G" --headless --test 2>&1 | tail -4; echo "RESULT all engine tests $(( $(date +%s)-t )) s"
