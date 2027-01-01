@@ -15,9 +15,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; system_profiler SPDisplaysDataType | head -20; node --version; "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --version
-      - run: node cases.mjs
+      - run: node cases.mjs && mv out cases
+      - run: node look.mjs
+        env:
+          HIDE: indirect-first-instance
+          FIX: '1'
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: cases-${{ matrix.os }}
-          path: out
+          path: |
+            out
+            cases

@@ -71,6 +71,10 @@ await packed('float16x4', 'float16x4', 8, (a, o, c) => c.forEach((v, j) => a.set
 await packed('uint8x4', 'uint8x4', 4, (a, o, c) => c.forEach((v, j) => a.setUint8(o + j, r((v + 1) * 8))), ['vec4u', 'vec2f(q.xy) / 8.0 - 1.0']);
 await packed('uint32', 'uint32', 4, (a, o, c) => a.setUint32(o, r((c[0] + 1) * 8) | r((c[1] + 1) * 8) << 16, true), ['u32', 'vec2f(f32(q & 0xffffu), f32(q >> 16u)) / 8.0 - 1.0']);
 function half(v) { if (!v) return 0; const s = v < 0 ? 0x8000 : 0; v = Math.abs(v); const e = Math.floor(Math.log2(v)); return s | (e + 15) << 10 | r((v / 2 ** e - 1) * 1024); }
+for (const base of [32764, 65532, 65536, 100000, 131072, 262144, 524288, 1048576]) { const at = base * 12, b = buffer(verts(12), U.VERTEX, at + 800, at);
+  await check(`baseVertex from ${base}`, go(iRel, 'uint32', p => all.forEach(i => p.drawIndexed(6, 1, i * 6, base + i * 4)), p12, b));
+  await check(`firstVertex from ${base}`, p => { p.setPipeline(pipe(vs, [{ arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }, { shaderLocation: 1, offset: 8, format: 'float32' }] }], 'triangle-strip')); p.setVertexBuffer(0, b); all.forEach(i => p.draw(4, 1, base + i * 4)); });
+  const far = new Uint32Array(abs).map(v => v + base); await check(`large numbers in the index list from ${base}`, go(ib(far), 'uint32', p => p.drawIndexed(96), p12, b)); b.destroy(); }
 // far into large buffers, as where a game keeps many meshes together
 for (const mb of [16, 64, 128, 250]) { const at = mb * 1048576 - verts(12).byteLength - (mb * 1048576 - verts(12).byteLength) % 12, big = buffer(verts(12), U.VERTEX, mb * 1048576, at);
   await check(`baseVertex at ${mb} MB`, go(iRel, 'uint32', p => all.forEach(i => p.drawIndexed(6, 1, i * 6, at / 12 + i * 4)), p12, big));
