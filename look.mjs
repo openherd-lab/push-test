@@ -15,10 +15,19 @@ const call = (method, params = {}) => new Promise(r => { open.set(++n, r); ws.se
 const js = async expression => (await call('Runtime.evaluate', { expression: `(async()=>{${expression}})()`, awaitPromise: true, returnByValue: true })).result?.value;
 const say = (...a) => { console.log(...a); log.push(a.map(String).join(' ')); };
 await call('Runtime.enable'); await call('Log.enable'); await call('Page.enable');
+// What the card says it can do, without the things in HIDE: the game then goes another way.
+const hide = (process.env.HIDE ?? 'none').split(' ');
+if (hide[0] !== 'none') await call('Page.addScriptToEvaluateOnNewDocument', { source: `
+  { const hide = ${JSON.stringify(hide)}, gone = f => hide[0] === 'all' ? f !== 'core-features-and-limits' : hide.includes(f);
+    const P = GPUSupportedFeatures.prototype, has = P.has, each = P.forEach, values = P.values;
+    P.has = function (f) { return !gone(f) && has.call(this, f); };
+    P.forEach = function (g, t) { each.call(this, (v, k) => { if (!gone(v)) g.call(t, v, k, this); }); };
+    P.values = P.keys = P[Symbol.iterator] = function* () { for (const v of values.call(this)) if (!gone(v)) yield v; }; }` });
+say('hidden', hide.join(' '));
 const site = 'https://long-detour.github.io/game/';
 await call('Page.navigate', { url: site + 'robots.txt' }); await wait(2);
 say('card', JSON.stringify(await js(`const a=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'}); if(!a) return 'no adapter'; const i=a.info; return {vendor:i.vendor,architecture:i.architecture,device:i.device,description:i.description,fallback:i.isFallbackAdapter,features:[...a.features].join(' '),texture:a.limits.maxTextureDimension2D,storage:a.limits.maxStorageBufferBindingSize}`)));
-for (const [name, query] of [['day', '?at=3200&auto&quality=high&scale=1'], ['woods', '?at=60&auto&quality=high&scale=1'], ['normal', '?at=60&auto&quality=normal']]) {
+for (const [name, query] of [['day', '?at=3200&quality=high&scale=1'], ['drive', '?at=60&auto&quality=normal']]) {
   const t = Date.now(); await call('Page.navigate', { url: site + query }); await wait(1);
   await js(`const e=performance.now()+90000; while(performance.now()<e){const l=document.getElementById('loading'); if(!l||l.className.includes('done')) return; await new Promise(r=>setTimeout(r,200));}`);
   say(name, 'ready after', (Date.now() - t) / 1000, 's', await js(`return document.getElementById('loading')?.innerText ?? ''`)); await wait(3);

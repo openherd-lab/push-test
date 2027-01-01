@@ -9,15 +9,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26]
+        os: [macos-15]
+        hide: ['none', 'indirect-first-instance', 'indirect-first-instance subgroups shader-f16', 'all']
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - run: sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; system_profiler SPDisplaysDataType | head -20; node --version; "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --version
       - run: node look.mjs
+        env:
+          HIDE: ${{ matrix.hide }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: look-${{ matrix.os }}
+          name: look-${{ strategy.job-index }}
           path: out
