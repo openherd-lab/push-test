@@ -19,6 +19,13 @@ class TokenizeTests(unittest.TestCase):
     def test_ignores_punctuation_only_text(self):
         self.assertEqual(tokenize("... -- !!!"), [])
 
+    def test_normalizes_decomposed_unicode(self):
+        nfc = "café naïve"
+        nfd = "cafe\u0301 nai\u0308ve"
+        self.assertEqual(tokenize(nfd), ["café", "naïve"])
+        self.assertEqual(tokenize(nfd), tokenize(nfc))
+        self.assertEqual(count_words(nfd), 2)
+
 
 class CountWordsTests(unittest.TestCase):
     def test_counts_words(self):

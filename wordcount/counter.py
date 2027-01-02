@@ -1,11 +1,13 @@
 import re
+import unicodedata
 from collections import Counter
 
 WORD_RE = re.compile(r"[^\W_]+(?:['’][^\W_]+)*", re.UNICODE)
 
 
 def tokenize(text):
-    return WORD_RE.findall(text.lower())
+    normalized = unicodedata.normalize("NFC", text).lower()
+    return WORD_RE.findall(normalized)
 
 
 def count_words(text):
